@@ -24,7 +24,7 @@
     /* Sizes: [select] [fish type] [cut] [grade] [weight range] [price/kg] [qty]] */
     .grid-size {
         display: grid;
-        grid-template-columns: auto 2fr 1fr 1fr 1.5fr 1fr 1fr;
+        grid-template-columns: auto 2fr 1fr 1fr 1.5fr 1fr 1fr 1fr;
         gap: theme('spacing.2');
         align-items: center;
     }
@@ -32,7 +32,7 @@
     .grid-size-header {
         @apply font-semibold text-gray-700 border-b pb-1 mb-1;
         display: grid;
-        grid-template-columns: auto 2fr 1fr 1fr 1.5fr 1fr 1fr;
+        grid-template-columns: auto 2fr 1fr 1fr 1.5fr 1fr 1fr 1fr;
         gap: theme('spacing.2');
     }
 }

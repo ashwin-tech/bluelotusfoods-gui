@@ -31,7 +31,7 @@ export default function VendorQuoteForm({ initialVendorName = '', initialCountry
     fishType: '',
     countryOfOrigin: '',
     destinations: [{ id: cryptoRandomId(), destination: '', airfreightPerKg: '', arrivalDate: '', minWeight: '', maxWeight: '', selected: false }],
-    sizes: [{ id: cryptoRandomId(), fishType: '', cut: '', grade: '', weightRange: '', fishSizeId: null, pricePerKg: '', quantity: '', selected: false }],
+    sizes: [{ id: cryptoRandomId(), fishType: '', cut: '', grade: '', weightRange: '', fishSizeId: null, pricePerKg: '', commissionPerKg: '', quantity: '', selected: false }],
     notes: '',
     priceNegotiable: false,
     exclusiveOffer: false,
@@ -160,14 +160,14 @@ export default function VendorQuoteForm({ initialVendorName = '', initialCountry
   const addSize = () => {
     setFormData((prev) => ({
       ...prev,
-      sizes: [...prev.sizes, { id: cryptoRandomId(), fishType: '', cut: '', grade: '', weightRange: '', fishSizeId: null, pricePerKg: '', quantity: '', selected: false }],
+      sizes: [...prev.sizes, { id: cryptoRandomId(), fishType: '', cut: '', grade: '', weightRange: '', fishSizeId: null, pricePerKg: '', commissionPerKg: '', quantity: '', selected: false }],
     }));
   };
 
   const deleteSelectedSizes = () => {
     setFormData((prev) => {
       const kept = prev.sizes.filter((s) => !s.selected);
-      return { ...prev, sizes: kept.length > 0 ? kept : [{ id: cryptoRandomId(), fishType: '', cut: '', grade: '', weightRange: '', fishSizeId: null, pricePerKg: '', quantity: '', selected: false }] };
+      return { ...prev, sizes: kept.length > 0 ? kept : [{ id: cryptoRandomId(), fishType: '', cut: '', grade: '', weightRange: '', fishSizeId: null, pricePerKg: '', commissionPerKg: '', quantity: '', selected: false }] };
     });
   };
 
@@ -178,7 +178,7 @@ export default function VendorQuoteForm({ initialVendorName = '', initialCountry
       fishType: '',
       countryOfOrigin: initialCountry, // Keep initial country if provided
       destinations: [{ id: cryptoRandomId(), destination: '', airfreightPerKg: '', arrivalDate: '', minWeight: '', maxWeight: '', selected: false }],
-      sizes: [{ id: cryptoRandomId(), fishType: '', cut: '', grade: '', weightRange: '', fishSizeId: null, pricePerKg: '', quantity: '', selected: false }],
+      sizes: [{ id: cryptoRandomId(), fishType: '', cut: '', grade: '', weightRange: '', fishSizeId: null, pricePerKg: '', commissionPerKg: '', quantity: '', selected: false }],
       notes: '',
       priceNegotiable: false,
       exclusiveOffer: false,
@@ -266,6 +266,7 @@ export default function VendorQuoteForm({ initialVendorName = '', initialCountry
           cut_name: size.cut,
           grade_name: size.grade,
           price_per_kg: parseFloat(size.pricePerKg.replace(/[^0-9.]/g, '') || "0"), // Remove $ and parse
+          commission_per_kg: parseFloat(size.commissionPerKg.replace(/[^0-9.]/g, '') || "0"),
           quantity: parseInt(size.quantity || "0", 10),
           fish_size_id: size.fishSizeId ?? null,
         })),

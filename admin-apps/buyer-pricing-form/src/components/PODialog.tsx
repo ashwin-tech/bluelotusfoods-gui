@@ -41,6 +41,7 @@ interface QuoteProduct {
   lbs_max?: number;
   price_per_kg: number;
   quantity: number;
+  commission_per_kg?: number;
 }
 
 interface QuoteDestination {
@@ -136,6 +137,7 @@ interface POLine {
   price_per_kg: number;
   airfreight_per_kg: number;
   arrival_date: string;
+  commission_per_kg: number;
 }
 
 // Editable weight per PO line, keyed by "vendorId-lineIndex"
@@ -435,6 +437,7 @@ const PODialog: React.FC<PODialogProps> = ({ estimate, apiBaseUrl, onClose, onPO
         price_per_kg: matchedProduct ? Number(matchedProduct.price_per_kg) : 0,
         airfreight_per_kg: dest ? Number(dest.airfreight_per_kg) : 0,
         arrival_date: dest ? dest.arrival_date : '',
+        commission_per_kg: matchedProduct ? Number(matchedProduct.commission_per_kg ?? 0) : 0,
       });
     });
 
@@ -466,6 +469,7 @@ const PODialog: React.FC<PODialogProps> = ({ estimate, apiBaseUrl, onClose, onPO
         total_per_kg: line.price_per_kg + line.airfreight_per_kg,
         order_weight_lbs: lbs,
         order_weight_kg: kg,
+        commission_per_kg: line.commission_per_kg,
       };
     }).filter((_, idx) => selectedLines[getWeightKey(group.vendor_id, idx)] !== false)
       .filter((l) => l.order_weight_lbs > 0);
@@ -544,7 +548,8 @@ const PODialog: React.FC<PODialogProps> = ({ estimate, apiBaseUrl, onClose, onPO
           return { fish_name: line.fish_name, cut_name: line.cut_name, grade_name: line.grade_name,
                    fish_size: line.fish_size || null, port_code: line.port_code, destination_name: line.destination_name,
                    price_per_kg: line.price_per_kg, airfreight_per_kg: line.airfreight_per_kg,
-                   total_per_kg: line.price_per_kg + line.airfreight_per_kg, order_weight_lbs: lbs, order_weight_kg: kg };
+                   total_per_kg: line.price_per_kg + line.airfreight_per_kg, order_weight_lbs: lbs, order_weight_kg: kg,
+                   commission_per_kg: line.commission_per_kg };
         })
         .filter((_, idx) => selectedLines[getWeightKey(group.vendor_id, idx)] !== false)
         .filter(l => l.order_weight_lbs > 0);

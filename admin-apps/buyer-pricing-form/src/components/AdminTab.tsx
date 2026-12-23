@@ -7,7 +7,7 @@ type AdminSection = 'vendors' | 'products' | 'destinations' | 'clearing';
 type ProductTab = 'species' | 'cut' | 'grade' | 'size';
 
 interface Vendor { id: number; code: string; name: string; contact_email: string; country: string; active: boolean; }
-interface FishSpecies { id: number; common_name: string; scientific_name: string; }
+interface FishSpecies { id: number; common_name: string; scientific_name: string; credit_eligible: boolean; }
 interface FishCut { id: number; code: string; name: string; }
 interface FishGrade { id: number; code: string; name: string; }
 interface FishSize {
@@ -206,6 +206,18 @@ function ProductsSection({ apiBaseUrl }: { apiBaseUrl: string }) {
     finally { setSaving(false); }
   };
 
+  const toggleCreditEligible = async (s: FishSpecies) => {
+    const next = !s.credit_eligible;
+    setSpecies(list => list.map(x => x.id === s.id ? { ...x, credit_eligible: next } : x));
+    try {
+      await post(`${apiBaseUrl}/fish/types/${s.id}/credit-eligible`, 'PATCH', { credit_eligible: next });
+      show(`${s.common_name}: credits ${next ? 'enabled' : 'disabled'}`);
+    } catch (err: any) {
+      setSpecies(list => list.map(x => x.id === s.id ? { ...x, credit_eligible: s.credit_eligible } : x));
+      show(`Error: ${err.message}`);
+    }
+  };
+
   const handleCut = async (e: React.FormEvent) => {
     e.preventDefault(); setSaving(true);
     try {
@@ -298,10 +310,24 @@ function ProductsSection({ apiBaseUrl }: { apiBaseUrl: string }) {
               </div>
             </form>
           </div>
-          <EditableTable headers={['Common Name', 'Scientific Name']}
+          <EditableTable headers={['Common Name', 'Scientific Name', 'Buyer Credits']}
             rows={species.map(s => ({
               id: s.id,
-              cells: [s.common_name, <i className="text-gray-500">{s.scientific_name}</i>],
+              cells: [
+                s.common_name,
+                <i className="text-gray-500">{s.scientific_name}</i>,
+                <label className="inline-flex items-center gap-2 cursor-pointer select-none"
+                  title="Allow buyers to give credits on this species">
+                  <button type="button" role="switch" aria-checked={s.credit_eligible}
+                    onClick={() => toggleCreditEligible(s)}
+                    className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${s.credit_eligible ? 'bg-green-500' : 'bg-gray-300'}`}>
+                    <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${s.credit_eligible ? 'translate-x-4' : 'translate-x-0.5'}`} />
+                  </button>
+                  <span className={`text-xs ${s.credit_eligible ? 'text-green-700' : 'text-gray-500'}`}>
+                    {s.credit_eligible ? 'Eligible' : 'Off'}
+                  </span>
+                </label>,
+              ],
               onEdit: () => { setEditId(s.id); setSpeciesForm({ common_name: s.common_name, scientific_name: s.scientific_name }); window.scrollTo({ top: 0, behavior: 'smooth' }); },
               onDelete: () => doDelete(`${apiBaseUrl}/fish/types/${s.id}`, `Deactivate species "${s.common_name}"?`, 'Species deactivated'),
               isEditing: editId === s.id,

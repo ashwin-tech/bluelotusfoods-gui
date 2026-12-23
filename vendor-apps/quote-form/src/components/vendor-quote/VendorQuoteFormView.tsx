@@ -293,6 +293,7 @@ const VendorQuoteFormView: React.FC<Props> = (props) => {
             <div>Grade <span className="text-red-500">*</span></div> {/* New Grade column */}
             <div>Wt/Fish (Kg up) <span className="text-red-500">*</span></div>
             <div>Price/kg <span className="text-red-500">*</span></div>
+            <div>Commission/kg</div>
             <div>Quantity (Kg)</div>
           </div>
 
@@ -399,6 +400,22 @@ const VendorQuoteFormView: React.FC<Props> = (props) => {
                 className="form-input border-red-300 focus:ring-red-400"
               />
               <input
+                name="commissionPerKg"
+                value={size.commissionPerKg}
+                onChange={(e) => handleSizeChange(idx, e)}
+                onBlur={(e) => {
+                  const rawValue = e.target.value.replace(/[^0-9.]/g, "");
+                  if (rawValue && parseFloat(rawValue) >= 0) {
+                    handleSizeChange(idx, {
+                      ...e,
+                      target: { ...e.target, name: 'commissionPerKg', value: `$${parseFloat(rawValue).toFixed(2)}` },
+                    } as React.ChangeEvent<HTMLInputElement>);
+                  }
+                }}
+                placeholder="$0.00"
+                className="form-input"
+              />
+              <input
                 name="quantity"
                 value={size.quantity}
                 onChange={(e) => handleSizeChange(idx, e)}
@@ -482,6 +499,7 @@ const VendorQuoteFormView: React.FC<Props> = (props) => {
                             <th className="px-4 py-2 text-left text-white" style={{width: '160px'}}>Wt/Fish (Kg up)</th>
                             <th className="px-2 py-2 text-right text-white" style={{width: '110px'}}>Airfreight/kg</th>
                             <th className="px-2 py-2 text-right text-white" style={{width: '100px'}}>Price/kg</th>
+                            <th className="px-2 py-2 text-right text-white" style={{width: '120px'}}>Commission/kg</th>
                             <th className="px-2 py-2 text-right text-white" style={{width: '100px'}}>Total/kg</th>
                           </tr>
                         </thead>
@@ -500,6 +518,9 @@ const VendorQuoteFormView: React.FC<Props> = (props) => {
                                 </td>
                                 <td className="px-2 py-2 border-t text-right" style={{color: '#111827', width: '110px'}}>${airfreightPerKg.toFixed(2)}</td>
                                 <td className="px-2 py-2 border-t text-right" style={{color: '#111827', width: '100px'}}>${pricePerKg.toFixed(2)}</td>
+                                <td className="px-2 py-2 border-t text-right" style={{color: '#111827', width: '120px'}}>
+                                  ${parseFloat((size.commissionPerKg || '').replace(/[^0-9.]/g, '') || "0").toFixed(2)}
+                                </td>
                                 <td className="px-2 py-2 border-t text-right font-semibold" style={{color: '#1e40af', width: '100px'}}>
                                   ${totalPerKg.toFixed(2)}
                                 </td>

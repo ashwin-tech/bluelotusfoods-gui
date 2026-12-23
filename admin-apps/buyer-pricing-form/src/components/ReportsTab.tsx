@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import CreditDialog from './CreditDialog';
 
 function getMonday(d: Date): Date {
   const date = new Date(d);
@@ -47,6 +48,13 @@ interface ReportItem {
   total_clearing_price: number | null;
   margin_per_lb: number | null;
   fulfilled_at: string | null;
+  po_item_id: number;
+  credit_status: 'draft' | 'submitted' | 'sent' | null;
+  credit_amount: number;
+  credit_eligible: boolean;
+  commission_per_kg: number;
+  commission_total: number;   // commission_per_kg × fulfilled kg — not reduced by credits
+  commission_per_lb: number;
 }
 
 interface ReportsTabProps {
@@ -125,6 +133,8 @@ const ReportsTab: React.FC<ReportsTabProps> = ({ companies, apiBaseUrl }) => {
   const [companyPanelOpen, setCompanyPanelOpen] = useState(true);
   const [hoveredRow, setHoveredRow] = useState<string | null>(null);
   const [weekStart, setWeekStart] = useState<Date>(() => getMonday(new Date()));
+  const [creditPoId, setCreditPoId] = useState<number | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     setLoading(true);
@@ -137,7 +147,7 @@ const ReportsTab: React.FC<ReportsTabProps> = ({ companies, apiBaseUrl }) => {
       })
       .catch(() => setError('Network error — could not load report.'))
       .finally(() => setLoading(false));
-  }, [apiBaseUrl, weekStart]);
+  }, [apiBaseUrl, weekStart, reloadKey]);
 
   const prevWeek = () => setWeekStart(d => { const n = new Date(d); n.setDate(n.getDate() - 7); return n; });
   const nextWeek = () => setWeekStart(d => { const n = new Date(d); n.setDate(n.getDate() + 7); return n; });
@@ -310,22 +320,23 @@ const ReportsTab: React.FC<ReportsTabProps> = ({ companies, apiBaseUrl }) => {
                   {/* ── Group header row ── */}
                   <tr>
                     <th colSpan={5} style={thGroup(TOKEN.info)}>Item Details</th>
-                    <th colSpan={5} style={thGroup(TOKEN.vendor, true)}>Vendor</th>
+                    <th colSpan={6} style={thGroup(TOKEN.vendor, true)}>Vendor</th>
                     <th colSpan={6} style={thGroup(TOKEN.buyer, true)}>Buyer</th>
-                    <th colSpan={1} style={thGroup(TOKEN.margin, true)}>Margin</th>
+                    <th colSpan={2} style={thGroup(TOKEN.margin, true)}>Margin</th>
                   </tr>
                   {/* ── Column header row ── */}
                   <tr>
                     {(['Fish','Cut','Grade','Size','Port'] as const).map(h => (
                       <th key={h} style={thCol(TOKEN.info, 'left')}>{h}</th>
                     ))}
-                    {(['Vendor','Price/kg','Wt (kg)','Wt (lbs)','Invoice'] as const).map((h, i) => (
+                    {(['Vendor','Price/kg','Wt (kg)','Wt (lbs)','Invoice','After Commission'] as const).map((h, i) => (
                       <th key={h} style={thCol(TOKEN.vendor, i === 0 ? 'left' : 'right', i === 0)}>{h}</th>
                     ))}
                     {(['Price/lb','Wt %','Clearing/lb','Clearing Total','Total/lb','Invoice'] as const).map((h, i) => (
                       <th key={h} style={thCol(TOKEN.buyer, 'right', i === 0)}>{h}</th>
                     ))}
                     <th style={thCol(TOKEN.margin, 'right', true)}>Margin/lb</th>
+                    <th style={thCol(TOKEN.margin, 'right')}>Commission/lb</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -336,7 +347,7 @@ const ReportsTab: React.FC<ReportsTabProps> = ({ companies, apiBaseUrl }) => {
                         {/* ── PO group separator (not before first group) ── */}
                         {groupIdx > 0 && (
                           <tr>
-                            <td colSpan={17} style={{ padding: 0, height: '6px', background: '#f1f5f9', borderTop: '2px solid #e2e8f0', borderBottom: '2px solid #e2e8f0' }} />
+                            <td colSpan={19} style={{ padding: 0, height: '6px', background: '#f1f5f9', borderTop: '2px solid #e2e8f0', borderBottom: '2px solid #e2e8f0' }} />
                           </tr>
                         )}
                         {/* ── PO banner row ── */}
@@ -350,6 +361,10 @@ const ReportsTab: React.FC<ReportsTabProps> = ({ companies, apiBaseUrl }) => {
                             i.buyer_price_per_lb != null && i.clearing_per_lb != null && i.fulfilled_weight_lbs != null
                               ? s + (i.buyer_price_per_lb + i.clearing_per_lb) * i.fulfilled_weight_lbs : s, 0);
 
+                          const totalCredit  = items.reduce((s, i) => s + Number(i.credit_amount || 0), 0);
+                          const anyEligible  = items.some(i => i.credit_eligible);
+                          const creditStatus = first.credit_status;
+
                           const chip = (label: string, bg: string, color: string) => (
                             <span style={{
                               display: 'inline-block', padding: '1px 8px', borderRadius: '999px',
@@ -359,7 +374,7 @@ const ReportsTab: React.FC<ReportsTabProps> = ({ companies, apiBaseUrl }) => {
 
                           return (
                             <tr>
-                              <td colSpan={17} style={{
+                              <td colSpan={19} style={{
                                 padding: '7px 14px',
                                 background: 'linear-gradient(90deg, #f8fafc, #f1f5f9)',
                                 borderBottom: '1px solid #e2e8f0',
@@ -370,6 +385,26 @@ const ReportsTab: React.FC<ReportsTabProps> = ({ companies, apiBaseUrl }) => {
                                     <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#3b82f6', display: 'inline-block', flexShrink: 0 }} />
                                     {first.po_number}
                                   </span>
+
+                                  {/* Credits */}
+                                  {anyEligible && (
+                                    <button
+                                      onClick={() => setCreditPoId(poId)}
+                                      style={{
+                                        display: 'flex', alignItems: 'center', gap: '6px',
+                                        padding: '3px 10px', borderRadius: '6px', cursor: 'pointer',
+                                        fontSize: '11.5px', fontWeight: 600,
+                                        border: '1px solid #fecdd3', background: '#fff1f2', color: '#be123c',
+                                      }}
+                                    >
+                                      Credits
+                                      {creditStatus && chip(
+                                        creditStatus === 'draft' ? 'Draft' : creditStatus === 'submitted' ? 'Submitted' : 'Sent',
+                                        creditStatus === 'draft' ? '#fef3c7' : creditStatus === 'submitted' ? '#dbeafe' : '#dcfce7',
+                                        creditStatus === 'draft' ? '#92400e' : creditStatus === 'submitted' ? '#1e40af' : '#166534',
+                                      )}
+                                    </button>
+                                  )}
                                   <span style={{ fontSize: '11.5px', color: '#64748b' }}>
                                     Est: <strong style={{ color: '#334155' }}>{first.estimate_number}</strong>
                                   </span>
@@ -424,6 +459,16 @@ const ReportsTab: React.FC<ReportsTabProps> = ({ companies, apiBaseUrl }) => {
                                     </>
                                   )}
 
+                                  {/* Credit total */}
+                                  {totalCredit > 0 && (
+                                    <span style={{ fontSize: '11.5px', color: '#64748b' }}>
+                                      Credit:{' '}
+                                      <strong style={{ color: '#be123c', fontVariantNumeric: 'tabular-nums' }}>
+                                        −${num(totalCredit)}
+                                      </strong>
+                                    </span>
+                                  )}
+
                                   {/* Item count */}
                                   <span style={{ marginLeft: 'auto', fontSize: '11px', fontWeight: 600, color: '#94a3b8', letterSpacing: '0.04em' }}>
                                     {items.length} {items.length === 1 ? 'item' : 'items'}
@@ -448,6 +493,15 @@ const ReportsTab: React.FC<ReportsTabProps> = ({ companies, apiBaseUrl }) => {
                             item.buyer_price_per_lb != null && item.clearing_per_lb != null && item.fulfilled_weight_lbs != null
                               ? (item.buyer_price_per_lb + item.clearing_per_lb) * item.fulfilled_weight_lbs
                               : null;
+
+                          const itemCredit = Number(item.credit_amount || 0);
+                          const commission = Number(item.commission_total || 0);
+                          // Credit is passed through: same $ off the buyer and the vendor invoice
+                          const creditLine = (invoice: number | null) => itemCredit > 0 && (
+                            <div style={{ fontSize: '11px', fontWeight: 600, color: '#be123c', whiteSpace: 'nowrap' }}>
+                              −${num(itemCredit)}{invoice != null && <> = ${num(invoice - itemCredit)}</>}
+                            </div>
+                          );
 
                           const infoBg   = isHovered ? '#f0f9ff' : isAlt ? '#fafafa' : '#fff';
                           const vendorBg = isHovered ? '#e8f0fe' : TOKEN.vendor.rowBg;
@@ -498,6 +552,26 @@ const ReportsTab: React.FC<ReportsTabProps> = ({ companies, apiBaseUrl }) => {
                                   ? <span style={{ fontWeight: 700 }}>${num(vendorInvoice)}</span>
                                   : '—'}
                               </td>
+                              {/* After Commission = what BLF pays the vendor: Invoice − commission − credit.
+                                  Commission is on the full fulfilled weight and is not reduced by the credit. */}
+                              <td style={{ ...td(TOKEN.vendor, 'right'), backgroundColor: vendorBg }}
+                                title={vendorInvoice != null
+                                  ? `Invoice $${num(vendorInvoice)} − commission $${num(commission)} − credit $${num(itemCredit)} = pay $${num(vendorInvoice - commission - itemCredit)}`
+                                  : undefined}>
+                                {vendorInvoice != null
+                                  ? <span style={{ fontWeight: 700 }}>${num(vendorInvoice - commission - itemCredit)}</span>
+                                  : '—'}
+                                {commission > 0 && (
+                                  <div style={{ fontSize: '11px', fontWeight: 600, color: '#6d28d9', whiteSpace: 'nowrap' }}>
+                                    −${num(commission)} comm.
+                                  </div>
+                                )}
+                                {itemCredit > 0 && (
+                                  <div style={{ fontSize: '11px', fontWeight: 600, color: '#be123c', whiteSpace: 'nowrap' }}>
+                                    −${num(itemCredit)} credit
+                                  </div>
+                                )}
+                              </td>
 
                               {/* Buyer */}
                               <td style={{ ...td(TOKEN.buyer, 'right', true), backgroundColor: buyerBg }}>
@@ -521,11 +595,15 @@ const ReportsTab: React.FC<ReportsTabProps> = ({ companies, apiBaseUrl }) => {
                                 {buyerInvoice != null
                                   ? <span style={{ fontWeight: 700 }}>${num(buyerInvoice)}</span>
                                   : '—'}
+                                {creditLine(buyerInvoice)}
                               </td>
 
                               {/* Margin */}
                               <td style={{ ...td(TOKEN.margin, 'right', true), backgroundColor: marginBg, fontWeight: 700 }}>
                                 {item.margin_per_lb != null ? `$${fmt(item.margin_per_lb)}` : '—'}
+                              </td>
+                              <td style={{ ...td(TOKEN.margin, 'right'), backgroundColor: marginBg, fontWeight: 600 }}>
+                                {commission > 0 ? `$${fmt(item.commission_per_lb)}` : '—'}
                               </td>
                             </tr>
                           );
@@ -539,6 +617,17 @@ const ReportsTab: React.FC<ReportsTabProps> = ({ companies, apiBaseUrl }) => {
           </div>
         )}
       </div>
+
+      {creditPoId != null && (
+        <CreditDialog
+          poId={creditPoId}
+          apiBaseUrl={apiBaseUrl}
+          onClose={changed => {
+            setCreditPoId(null);
+            if (changed) setReloadKey(k => k + 1);
+          }}
+        />
+      )}
     </div>
   );
 };
