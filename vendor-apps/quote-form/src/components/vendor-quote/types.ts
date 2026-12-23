@@ -16,6 +16,7 @@ export interface Size {
   weightRange: string;
   fishSizeId: number | null;
   pricePerKg: string;
+  commissionPerKg: string;
   quantity: string;
   selected: boolean;
 }
