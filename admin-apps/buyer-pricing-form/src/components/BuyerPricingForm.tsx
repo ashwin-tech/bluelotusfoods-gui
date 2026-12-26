@@ -1223,7 +1223,7 @@ const BuyerPricingForm = ({ apiBaseUrl }: Props) => {
                                     <td className="px-4 py-2">{estimate.cut}</td>
                                     <td className="px-4 py-2">{estimate.grade}</td>
                                     <td className="px-4 py-2 text-gray-700">
-                                      {estimate.fish_size || '—'}
+                                      {estimate.fish_size || '-'}
                                     </td>
                                     <td className="px-4 py-2">${estimate.fish_price.toFixed(2)}</td>
                                     <td className="px-4 py-2">

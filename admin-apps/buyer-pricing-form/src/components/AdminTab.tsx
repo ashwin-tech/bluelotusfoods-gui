@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import ClearingPricingForm from './ClearingPricingForm';
+import CompaniesSection from './CompaniesSection';
 
 interface Props { apiBaseUrl: string; }
 
-type AdminSection = 'vendors' | 'products' | 'destinations' | 'clearing';
+type AdminSection = 'companies' | 'vendors' | 'products' | 'destinations' | 'clearing';
 type ProductTab = 'species' | 'cut' | 'grade' | 'size';
 
 interface Vendor { id: number; code: string; name: string; contact_email: string; country: string; active: boolean; }
@@ -27,6 +28,7 @@ const editBtn = "px-2 py-1 text-xs text-blue-600 border border-blue-200 rounded 
 const delBtn = "px-2 py-1 text-xs text-red-600 border border-red-200 rounded hover:bg-red-50";
 
 const navItems: { key: AdminSection; label: string }[] = [
+  { key: 'companies', label: 'Companies' },
   { key: 'vendors', label: 'Vendors' },
   { key: 'products', label: 'Products' },
   { key: 'destinations', label: 'Destinations' },
@@ -400,7 +402,7 @@ function ProductsSection({ apiBaseUrl }: { apiBaseUrl: string }) {
             <h3 className="font-semibold text-gray-800 mb-1">{editId ? 'Edit Fish Size' : 'Add Fish Size'}</h3>
             <p className="text-xs text-gray-500 mb-4">
               Single value: fill Kg + Lbs only. Range: also fill the Max fields.<br/>
-              Cut is optional — leave blank if the size applies to all cuts for this species.
+              Cut is optional - leave blank if the size applies to all cuts for this species.
             </p>
             <form onSubmit={handleSize} className="grid grid-cols-3 gap-4">
               <div><label className={lbl}>Species *</label>
@@ -421,10 +423,10 @@ function ProductsSection({ apiBaseUrl }: { apiBaseUrl: string }) {
                 <input className={inp} type="number" value={sizeForm.sort_order}
                   onChange={e => setSizeForm(f => ({ ...f, sort_order: e.target.value }))} placeholder="0" /></div>
 
-              {/* Existing sizes chips — only when adding (not editing) */}
+              {/* Existing sizes chips - only when adding (not editing) */}
               {!editId && existingForSpecies.length > 0 && (
                 <div className="col-span-3">
-                  <p className="text-xs font-medium text-gray-500 mb-1">Already entered — click to pre-fill:</p>
+                  <p className="text-xs font-medium text-gray-500 mb-1">Already entered - click to pre-fill:</p>
                   <div className="flex flex-wrap gap-2">
                     {existingForSpecies.map(s => (
                       <button key={s.id} type="button"
@@ -435,7 +437,7 @@ function ProductsSection({ apiBaseUrl }: { apiBaseUrl: string }) {
                           sort_order: String(s.sort_order),
                         }))}
                         style={{ padding: '4px 10px', borderRadius: '999px', fontSize: '12px', border: '1px solid #d1d5db', background: '#f9fafb', cursor: 'pointer', color: '#374151', whiteSpace: 'nowrap' }}>
-                        {s.kg_max ? `${s.kg_label}–${s.kg_max} kg` : `${s.kg_label} kg`} / {s.lbs_max ? `${s.lbs_label}–${s.lbs_max} lbs` : `${s.lbs_label} lbs`}
+                        {s.kg_max ? `${s.kg_label}-${s.kg_max} kg` : `${s.kg_label} kg`} / {s.lbs_max ? `${s.lbs_label}-${s.lbs_max} lbs` : `${s.lbs_label} lbs`}
                         {s.cut_name ? ` · ${s.cut_name}` : ''}
                       </button>
                     ))}
@@ -469,9 +471,9 @@ function ProductsSection({ apiBaseUrl }: { apiBaseUrl: string }) {
               id: s.id,
               cells: [
                 s.species_name,
-                <span className="text-gray-500">{s.cut_name || '—'}</span>,
-                s.kg_max ? `${s.kg_label}–${s.kg_max}` : `${s.kg_label}`,
-                s.lbs_max ? `${s.lbs_label}–${s.lbs_max}` : `${s.lbs_label}`,
+                <span className="text-gray-500">{s.cut_name || '-'}</span>,
+                s.kg_max ? `${s.kg_label}-${s.kg_max}` : `${s.kg_label}`,
+                s.lbs_max ? `${s.lbs_label}-${s.lbs_max}` : `${s.lbs_label}`,
                 s.sort_order,
               ],
               onEdit: () => {
@@ -565,7 +567,7 @@ function DestinationsSection({ apiBaseUrl }: { apiBaseUrl: string }) {
           cells: [
             <span className="font-mono text-xs font-medium">{d.code}</span>,
             d.name,
-            <span className="text-gray-500">{d.description || '—'}</span>,
+            <span className="text-gray-500">{d.description || '-'}</span>,
           ],
           onEdit: () => startEdit(d),
           onDelete: () => handleDelete(d),
@@ -635,6 +637,7 @@ const AdminTab = ({ apiBaseUrl }: Props) => {
         ))}
       </div>
       <div style={{ flex: 1, padding: '20px', minWidth: 0 }}>
+        {section === 'companies' && <CompaniesSection apiBaseUrl={apiBaseUrl} />}
         {section === 'vendors' && <VendorsSection apiBaseUrl={apiBaseUrl} />}
         {section === 'products' && <ProductsSection apiBaseUrl={apiBaseUrl} />}
         {section === 'destinations' && <DestinationsSection apiBaseUrl={apiBaseUrl} />}

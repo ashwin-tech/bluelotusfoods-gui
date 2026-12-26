@@ -18,7 +18,7 @@ function formatWeekLabel(monday: Date): string {
   const sunday = new Date(monday);
   sunday.setDate(monday.getDate() + 6);
   const opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
-  return `${monday.toLocaleDateString('en-US', opts)} – ${sunday.toLocaleDateString('en-US', opts)}, ${monday.getFullYear()}`;
+  return `${monday.toLocaleDateString('en-US', opts)} - ${sunday.toLocaleDateString('en-US', opts)}, ${monday.getFullYear()}`;
 }
 
 interface Company {
@@ -391,7 +391,7 @@ const SummaryTab: React.FC<SummaryTabProps> = ({ companies, apiBaseUrl }) => {
         {selectedCompanyId && !loading && estimates.length > 0 && (
           <div className="space-y-4">
             <h3 className="text-lg font-semibold mb-4">
-              Estimates for {companies.find(c => c.company_id === selectedCompanyId)?.company_name} — {formatWeekLabel(weekStart)}
+              Estimates for {companies.find(c => c.company_id === selectedCompanyId)?.company_name} - {formatWeekLabel(weekStart)}
             </h3>
 
             {CATEGORIES.map(({ key, label, headerStyle, dotColor }) => {
@@ -622,6 +622,10 @@ const SummaryTab: React.FC<SummaryTabProps> = ({ companies, apiBaseUrl }) => {
           onClose={() => setPoEstimate(null)}
           onPOSent={() => {
             checkEstimatePOStatus(poEstimate.id);
+          }}
+          onDone={(message) => {
+            setPoEstimate(null);
+            setToast({ type: 'success', message });
           }}
         />
       )}

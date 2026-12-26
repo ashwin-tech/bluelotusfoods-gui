@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Toast, useToast } from './Toast';
 
 interface ClearingCharges {
   id?: number;
@@ -21,6 +22,7 @@ interface Props {
 }
 
 const ClearingPricingForm = ({ apiBaseUrl }: Props) => {
+  const { toast, showToast, clear: clearToast } = useToast();
   const [charges, setCharges] = useState<ClearingCharges>({
     custom_entry_fee: 0,
     airline_service_fee: 0,
@@ -103,16 +105,17 @@ const ClearingPricingForm = ({ apiBaseUrl }: Props) => {
 
       if (response.ok) {
         const data = await response.json();
-        alert('Clearing charges saved successfully!');
+        showToast({ type: 'success', text: 'Clearing charges saved' });
         setLastUpdated(new Date(data.valid_from).toLocaleString());
         // Refresh to get the new active record
         fetchActiveCharges();
       } else {
-        alert('Error saving clearing charges');
+        const err = await response.json().catch(() => null);
+        showToast({ type: 'error', text: `Error saving clearing charges${err?.detail ? `: ${err.detail}` : ''}` });
       }
     } catch (error) {
       console.error('Error saving clearing charges:', error);
-      alert('Error saving clearing charges');
+      showToast({ type: 'error', text: 'Error saving clearing charges - could not reach the server' });
     } finally {
       setSaving(false);
     }
@@ -128,6 +131,7 @@ const ClearingPricingForm = ({ apiBaseUrl }: Props) => {
 
   return (
     <div className="p-6">
+      <Toast toast={toast} onClose={clearToast} />
       <div className="max-w-4xl mx-auto">
         <div className="flex justify-between items-center mb-6">
           <h2 className="text-2xl font-bold text-gray-900">Clearing Charges</h2>

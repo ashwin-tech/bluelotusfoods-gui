@@ -74,6 +74,8 @@ interface PODialogProps {
   apiBaseUrl: string;
   onClose: () => void;
   onPOSent?: () => void;
+  /** Called when an action finishes the dialog's work; the parent closes it and shows the message */
+  onDone?: (message: string) => void;
 }
 
 interface SentPOItem {
@@ -143,14 +145,14 @@ interface POLine {
 // Editable weight per PO line, keyed by "vendorId-lineIndex"
 type OrderWeights = Record<string, string>;
 
-const PODialog: React.FC<PODialogProps> = ({ estimate, apiBaseUrl, onClose, onPOSent }) => {
+const PODialog: React.FC<PODialogProps> = ({ estimate, apiBaseUrl, onClose, onPOSent, onDone }) => {
   const [vendorGroups, setVendorGroups] = useState<VendorGroup[]>([]);
   const [loading, setLoading] = useState(true);
   const [sendingVendorId, setSendingVendorId] = useState<number | null>(null);
   const [expandedVendors, setExpandedVendors] = useState<Set<number>>(new Set());
   const [orderWeights, setOrderWeights] = useState<OrderWeights>({});
   const [selectedLines, setSelectedLines] = useState<Record<string, boolean>>({});
-  // Track POs keyed by "${vendor_id}-${port_code}" — one PO per vendor+port
+  // Track POs keyed by "${vendor_id}-${port_code}" - one PO per vendor+port
   const [sentPOs, setSentPOs] = useState<Record<string, SentPO>>({});
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [cancelConfirm, setCancelConfirm] = useState<SentPO | null>(null);
@@ -400,7 +402,7 @@ const PODialog: React.FC<PODialogProps> = ({ estimate, apiBaseUrl, onClose, onPO
       if (seen.has(dedupeKey)) return;
       seen.add(dedupeKey);
 
-      // Match to vendor quote product — try fish_size_id first, then size text, then no-size fallback
+      // Match to vendor quote product - try fish_size_id first, then size text, then no-size fallback
       const ft = (item.common_name || '').toLowerCase();
       const cn = (item.cut_name || '').toLowerCase();
       const gn = (item.grade_name || '').toLowerCase();
@@ -421,7 +423,7 @@ const PODialog: React.FC<PODialogProps> = ({ estimate, apiBaseUrl, onClose, onPO
       const sizeLabel = (() => {
         if (matchedProduct?.lbs_label != null) {
           return matchedProduct.lbs_max != null
-            ? `${matchedProduct.lbs_label}–${matchedProduct.lbs_max}`
+            ? `${matchedProduct.lbs_label}-${matchedProduct.lbs_max}`
             : String(matchedProduct.lbs_label);
         }
         return item.fish_size || (matchedProduct?.weight_range != null ? String(matchedProduct.weight_range) : '');
@@ -516,8 +518,13 @@ const PODialog: React.FC<PODialogProps> = ({ estimate, apiBaseUrl, onClose, onPO
         }
         setSentPOs(prev => ({ ...prev, ...newPOs }));
         const portLabels = createdPOs.map(p => p.port_code).join(', ');
-        setToast({ type: 'success', message: `PO(s) sent for ${portLabels} — ${data.item_count} item(s)` });
+        const msg = `PO(s) sent to ${group.vendor_name} for ${portLabels} - ${data.item_count} item(s)`;
         onPOSent?.();
+        // Close once every vendor has a PO; otherwise stay open for the next vendor
+        const allSent = { ...sentPOs, ...newPOs };
+        const stillPending = vendorGroups.some(g => !Object.values(allSent).some(po => po.vendor_id === g.vendor_id));
+        if (!stillPending && onDone) onDone(msg);
+        else setToast({ type: 'success', message: msg });
       } else {
         setToast({ type: 'error', message: data.detail || 'Failed to create PO' });
       }
@@ -586,8 +593,9 @@ const PODialog: React.FC<PODialogProps> = ({ estimate, apiBaseUrl, onClose, onPO
     }
     setSendingAll(false);
     if (sent > 0) onPOSent?.();
-    if (failed === 0) setToast({ type: 'success', message: `${sent} PO${sent > 1 ? 's' : ''} sent successfully` });
-    else setToast({ type: 'error', message: `${sent} sent, ${failed} failed — check weights for skipped vendors` });
+    if (failed === 0 && onDone) onDone(`${sent} PO${sent > 1 ? 's' : ''} sent for estimate ${estimate.estimate_number}`);
+    else if (failed === 0) setToast({ type: 'success', message: `${sent} PO${sent > 1 ? 's' : ''} sent successfully` });
+    else setToast({ type: 'error', message: `${sent} sent, ${failed} failed - check weights for skipped vendors` });
   };
 
   const handleCancelPO = (sentPO: SentPO) => {
@@ -618,6 +626,7 @@ const PODialog: React.FC<PODialogProps> = ({ estimate, apiBaseUrl, onClose, onPO
           [key]: { ...sentPO, status: 'cancelled' },
         }));
         onPOSent?.();
+        onDone?.(`PO ${sentPO.po_number} cancelled`);
       } else {
         setToast({ type: 'error', message: data.detail || 'Failed to cancel PO' });
       }
@@ -626,6 +635,17 @@ const PODialog: React.FC<PODialogProps> = ({ estimate, apiBaseUrl, onClose, onPO
       setToast({ type: 'error', message: 'Failed to cancel PO. Please try again.' });
     }
   };
+
+  // Esc closes the dialog unless a send is in progress or a confirmation is open
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (cancelConfirm) { setCancelConfirm(null); return; }
+      if (!sendingAll && sendingVendorId == null) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [cancelConfirm, sendingAll, sendingVendorId, onClose]);
 
   const formatDate = (dateStr?: string) => {
     if (!dateStr) return '-';
@@ -639,7 +659,7 @@ const PODialog: React.FC<PODialogProps> = ({ estimate, apiBaseUrl, onClose, onPO
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
           <div>
             <h2 className="text-lg font-bold text-gray-800">
-              Purchase Order — Estimate #{estimate.estimate_number}
+              Purchase Order - Estimate #{estimate.estimate_number}
             </h2>
             <p className="text-sm text-gray-500 mt-0.5">
               {formatDate(estimate.estimate_date)}
@@ -829,7 +849,7 @@ const PODialog: React.FC<PODialogProps> = ({ estimate, apiBaseUrl, onClose, onPO
                                             style={{ backgroundColor: '#0A3D5C' }}
                                           >
                                             <div className="flex items-center justify-between">
-                                              {/* Left — port label + PO info */}
+                                              {/* Left - port label + PO info */}
                                               <div className="flex items-center gap-2 flex-wrap">
                                                 <span className="text-xs font-bold tracking-wide text-white uppercase">
                                                   📍 {line.destination_name || line.port_code}
@@ -844,7 +864,7 @@ const PODialog: React.FC<PODialogProps> = ({ estimate, apiBaseUrl, onClose, onPO
                                                   </>
                                                 )}
                                               </div>
-                                              {/* Right — delivery dates or cancel */}
+                                              {/* Right - delivery dates or cancel */}
                                               <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                                                 {!portPO && (
                                                   <>
@@ -856,7 +876,7 @@ const PODialog: React.FC<PODialogProps> = ({ estimate, apiBaseUrl, onClose, onPO
                                                       style={{ minWidth: '130px', boxSizing: 'border-box' }}
                                                       className={`px-1.5 py-0.5 text-xs border rounded bg-white/10 text-white focus:outline-none focus:ring-1 focus:ring-white/50 [color-scheme:dark] ${!getPortDate(line.port_code).from ? 'border-yellow-400' : 'border-white/30'}`}
                                                     />
-                                                    <span className="text-xs text-white/50">–</span>
+                                                    <span className="text-xs text-white/50">-</span>
                                                     <input
                                                       type="date"
                                                       value={getPortDate(line.port_code).to}

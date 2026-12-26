@@ -15,6 +15,8 @@ export default function FetchVendor() {
   const [formData, setFormData] = useState<FormData | null>(null);
   const [nextQuoteId, setNextQuoteId] = useState<number | null>(null);
   const [vendorId, setVendorId] = useState<number | null>(null);
+  // Bumped after a quote is submitted to fetch the next quote ID
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let isMounted = true; // Add a flag to track if the component is still mounted
@@ -43,7 +45,7 @@ export default function FetchVendor() {
     return () => {
       isMounted = false; // Cleanup function to set the flag to false
     };
-  }, [vendorCode]);
+  }, [vendorCode, reloadKey]);
 
   const [activeTab, setActiveTab] = useState<'quote' | 'po'>('quote');
 
@@ -88,7 +90,7 @@ export default function FetchVendor() {
           </div>
         </div>
 
-        {/* Center — Tab Navigation */}
+        {/* Center - Tab Navigation */}
         <div style={{ display: 'flex', gap: '4px' }}>
           {(['quote', 'po'] as const).map(tab => (
             <button
@@ -140,6 +142,7 @@ export default function FetchVendor() {
               initialVendorName={formData.vendorName}
               initialCountry={formData.countryOfOrigin}
               nextQuoteId={nextQuoteId ?? undefined}
+              onSuccess={() => setReloadKey(k => k + 1)}
             />
           )}
 

@@ -106,7 +106,7 @@ function formatWeekLabel(monday: Date): string {
   const sunday = new Date(monday);
   sunday.setDate(monday.getDate() + 6);
   const opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
-  return `${monday.toLocaleDateString('en-US', opts)} – ${sunday.toLocaleDateString('en-US', opts)}, ${monday.getFullYear()}`;
+  return `${monday.toLocaleDateString('en-US', opts)} - ${sunday.toLocaleDateString('en-US', opts)}, ${monday.getFullYear()}`;
 }
 
 /** Group items by port_code, preserving order of first appearance */
@@ -200,10 +200,10 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
   const [bplFormOpen, setBplFormOpen] = useState<{ portCode: string; items: POItem[]; existing: ExistingBPL | null } | null>(null);
   const [sendingBPL, setSendingBPL] = useState<string | null>(null);
 
-  // Port-level acceptance — derived from selectedPO.status + port_code (one PO per port)
+  // Port-level acceptance - derived from selectedPO.status + port_code (one PO per port)
   const [togglingPort, setTogglingPort] = useState<string | null>(null);
 
-  // PO action state (reject only — accept is now per-port)
+  // PO action state (reject only - accept is now per-port)
   const [confirmAction, setConfirmAction] = useState<'reject' | null>(null);
   const [actionNote, setActionNote] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
@@ -272,8 +272,15 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
 
 
   /* ── Fetch PO detail + BPL status + audit log ── */
+  const detailRequest = useRef(0);
   const fetchPODetail = async (poId: number) => {
+    const requestId = ++detailRequest.current;
     setLoadingDetail(true);
+    // Clear the previous PO's BPLs so a failed/slow load can't show them under this PO
+    if (selectedPO?.id !== poId) {
+      setBplsByPort(new Map());
+      setCoveredItemIds(new Set());
+    }
     setCheckedItems(new Set());
     setAuditLog([]);
     setTimeline(null);
@@ -288,6 +295,8 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
       const bplData = await bplResp.json();
       const auditData = await auditResp.json();
       const timelineData = await timelineResp.json();
+      // A newer PO was clicked while this one loaded - drop these results
+      if (requestId !== detailRequest.current) return;
 
       if (poData.success) {
         setSelectedPO(poData.purchase_order);
@@ -327,7 +336,7 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
     } catch (err) {
       console.error('Error fetching PO details:', err);
     } finally {
-      setLoadingDetail(false);
+      if (requestId === detailRequest.current) setLoadingDetail(false);
       if (window.innerWidth < 768) setPanelOpen(false);
     }
   };
@@ -364,7 +373,7 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
       }
     } catch (err) {
       console.error(`Error ${action}ing port:`, err);
-      showToast('error', 'Network error — could not reach the server.');
+      showToast('error', 'Network error - could not reach the server.');
     } finally {
       setTogglingPort(null);
     }
@@ -400,7 +409,7 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
       }
     } catch (err) {
       console.error('Error rejecting PO:', err);
-      showToast('error', 'Network error — could not reach the server.');
+      showToast('error', 'Network error - could not reach the server.');
     } finally {
       setActionLoading(false);
     }
@@ -438,7 +447,7 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
       }
     } catch (err) {
       console.error('Error fulfilling PO:', err);
-      showToast('error', 'Network error — could not reach the server.');
+      showToast('error', 'Network error - could not reach the server.');
     } finally {
       setFulfilling(false);
     }
@@ -524,7 +533,8 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
       );
       const data = await resp.json();
       if (resp.ok && data.success) {
-        showToast('success', `BPL emails sent for port ${portCode}!`);
+        if (data.warning) showToast('error', data.warning);
+        else showToast('success', `BPL emails sent for port ${portCode}!`);
         await refreshBPLState(selectedPO.id);
         // Re-fetch PO detail to pick up any auto-fulfilled status change
         await fetchPODetail(selectedPO.id);
@@ -534,7 +544,7 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
       }
     } catch (err) {
       console.error('Error sending BPL emails:', err);
-      showToast('error', 'Network error — could not reach the server.');
+      showToast('error', 'Network error - could not reach the server.');
     } finally {
       setSendingBPL(null);
     }
@@ -619,7 +629,10 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
   const portGroups = selectedPO ? groupByPort(selectedPO.items) : new Map<string, POItem[]>();
 
   /* ── Derived: fulfill enabled when ≥1 item checked and all checked items have weight ── */
-  const canFulfill = checkedItems.size > 0 &&
+  // A BPL that exists but was not sent must be sent (which fulfils the PO); manual
+  // fulfil is only for POs shipped without a BPL. Otherwise the BPL gets stranded.
+  const unsentBplPorts = [...bplsByPort.values()].filter(b => b.status !== 'sent').map(b => b.port_code);
+  const canFulfill = unsentBplPorts.length === 0 && checkedItems.size > 0 &&
     [...checkedItems].every(id => parseFloat(fulfillWeightInputs[id] ?? '') > 0);
 
   return (
@@ -643,7 +656,7 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
       {/* Main Layout */}
       <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-start' }}>
 
-        {/* Left Panel — PO List (collapsible) */}
+        {/* Left Panel - PO List (collapsible) */}
         <div style={{
           width: panelOpen ? '300px' : '0px',
           minWidth: panelOpen ? '300px' : '0px',
@@ -682,7 +695,7 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
           </div>
         </div>
 
-        {/* Right Panel — PO Detail with BPL */}
+        {/* Right Panel - PO Detail with BPL */}
         <div style={{ flex: 1, minWidth: 0 }}>
           {/* Toggle button row */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
@@ -746,7 +759,9 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
                     <button
                       onClick={() => setConfirmFulfill(true)}
                       disabled={!canFulfill || fulfilling}
-                      title={!canFulfill ? 'Select items and enter fulfilled weight for each' : 'Mark this PO as fulfilled'}
+                      title={unsentBplPorts.length > 0
+                        ? `Send the BPL for port ${unsentBplPorts.join(', ')} instead - sending it marks the PO fulfilled`
+                        : !canFulfill ? 'Select items and enter fulfilled weight for each' : 'Mark this PO as fulfilled'}
                       style={{
                         padding: '7px 18px', borderRadius: '6px', fontSize: '13px', fontWeight: 500, border: '1px solid',
                         cursor: (!canFulfill || fulfilling) ? 'not-allowed' : 'pointer',
@@ -781,7 +796,7 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: '90px' }}>
                       <div style={{ width: '12px', height: '12px', borderRadius: '50%', backgroundColor: timeline.accepted_at ? '#059669' : '#d1d5db', flexShrink: 0 }} />
                       <div style={{ fontSize: '10px', fontWeight: 700, color: timeline.accepted_at ? '#059669' : '#9ca3af', marginTop: '4px', textAlign: 'center' }}>Accepted</div>
-                      <div style={{ fontSize: '10px', color: '#6b7280', textAlign: 'center' }}>{timeline.accepted_at ? new Date(timeline.accepted_at).toLocaleDateString() : '—'}</div>
+                      <div style={{ fontSize: '10px', color: '#6b7280', textAlign: 'center' }}>{timeline.accepted_at ? new Date(timeline.accepted_at).toLocaleDateString() : '-'}</div>
                     </div>
                     {/* Connector */}
                     <div style={{ flex: 1, height: '2px', backgroundColor: timeline.fulfilled_at ? '#059669' : '#e5e7eb', marginBottom: '20px' }} />
@@ -789,13 +804,13 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: '90px' }}>
                       <div style={{ width: '12px', height: '12px', borderRadius: '50%', backgroundColor: timeline.fulfilled_at ? '#059669' : '#d1d5db', flexShrink: 0 }} />
                       <div style={{ fontSize: '10px', fontWeight: 700, color: timeline.fulfilled_at ? '#059669' : '#9ca3af', marginTop: '4px', textAlign: 'center' }}>Fulfilled</div>
-                      <div style={{ fontSize: '10px', color: '#6b7280', textAlign: 'center' }}>{timeline.fulfilled_at ? new Date(timeline.fulfilled_at).toLocaleDateString() : '—'}</div>
+                      <div style={{ fontSize: '10px', color: '#6b7280', textAlign: 'center' }}>{timeline.fulfilled_at ? new Date(timeline.fulfilled_at).toLocaleDateString() : '-'}</div>
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* Instruction bar — context-sensitive */}
+              {/* Instruction bar - context-sensitive */}
               {selectedPO.status === 'sent' && (
                 <div style={{ padding: '10px 20px', backgroundColor: '#eff6ff', borderBottom: '1px solid #bfdbfe', fontSize: '12px', color: '#1d4ed8' }}>
                   📋 Review each port below. Click <strong>Accept Port</strong> for ports you can fulfill, or <strong>Reject PO</strong> to decline entirely.
@@ -811,13 +826,18 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
                   ⚠️ This purchase order is <strong>{statusLabel(selectedPO.status)}</strong>. No further actions are available.
                 </div>
               )}
-              {selectedPO.status === 'fulfilled' && (
+              {selectedPO.status === 'fulfilled' && unsentBplPorts.length === 0 && (
                 <div style={{ padding: '10px 20px', backgroundColor: '#ecfdf5', borderBottom: '1px solid #a7f3d0', fontSize: '12px', color: '#065f46' }}>
                   ✅ This purchase order has been <strong>Fulfilled</strong>. All shipments have been sent.
                 </div>
               )}
+              {selectedPO.status === 'fulfilled' && unsentBplPorts.length > 0 && (
+                <div style={{ padding: '10px 20px', backgroundColor: '#fffbeb', borderBottom: '1px solid #fde68a', fontSize: '12px', color: '#92400e' }}>
+                  ⚠️ This PO is marked <strong>Fulfilled</strong>, but the BPL for port {unsentBplPorts.join(', ')} has not been sent yet. Click <strong>Send BPL</strong> below.
+                </div>
+              )}
 
-              {/* PO Items — grouped by port */}
+              {/* PO Items - grouped by port */}
               <div style={{ padding: '16px' }}>
                 {Array.from(portGroups.entries()).map(([port, items]) => {
                   const portBPL = bplsByPort.get(port);
@@ -861,11 +881,11 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
                           )}
                         </div>
                         <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                          {/* Port accept/reject toggle — hidden after BPL sent or PO fulfilled */}
+                          {/* Port accept/reject toggle - hidden after BPL sent or PO fulfilled */}
                           {!bplSent && !poFulfilled && <div
                             onClick={() => !isToggling && !toggleLocked && handleTogglePort(port, isPortAccepted ? 'reject' : 'accept')}
                             style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: toggleLocked ? 'not-allowed' : isToggling ? 'wait' : 'pointer', opacity: isToggling ? 0.6 : 1, userSelect: 'none' }}
-                            title={toggleLocked ? 'Cannot change — BPL already sent' : isPortAccepted ? 'Click to reject this port' : 'Click to accept this port'}
+                            title={toggleLocked ? 'Cannot change - BPL already sent' : isPortAccepted ? 'Click to reject this port' : 'Click to accept this port'}
                           >
                             {/* Track */}
                             <div
@@ -897,36 +917,44 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
                           {(selectedPO.status === 'rejected' || selectedPO.status === 'cancelled') && (
                             <span style={{ fontSize: '12px', color: '#9ca3af', fontStyle: 'italic' }}>PO not active</span>
                           )}
-                          {!poFulfilled && (canCreateBPL && portBPL ? (
-                            <>
-                              {!bplSent && (
-                                <button
-                                  style={S.bplBtnEdit}
-                                  onClick={() => {
-                                    const existingPoItemIds = new Set(portBPL.boxes.map(b => b.po_item_id));
-                                    const editItems = items.filter(i => existingPoItemIds.has(i.id) || checkedItems.has(i.id));
-                                    setBplFormOpen({ portCode: port, items: editItems, existing: portBPL });
-                                  }}
-                                >
-                                  ✏️ Edit BPL
-                                </button>
-                              )}
-                              {portBPL.status === 'completed' && (
-                                <button
-                                  style={sendingBPL === port ? S.bplBtnSending : S.bplBtnSend}
-                                  disabled={sendingBPL === port}
-                                  onClick={() => setConfirmSend(port)}
-                                >
-                                  {sendingBPL === port ? (
-                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                                      <span style={{ display: 'inline-block', width: '12px', height: '12px', border: '2px solid #d1d5db', borderTopColor: '#059669', borderRadius: '50%', animation: 'poSpin 0.6s linear infinite' }} />
-                                      Sending…
-                                    </span>
-                                  ) : '📧 Send BPL'}
-                                </button>
-                              )}
-                            </>
-                          ) : (
+                          {/* Edit: BPL exists and can still change */}
+                          {canCreateBPL && portBPL && !bplSent && !poFulfilled && (
+                            <button
+                              style={S.bplBtnEdit}
+                              onClick={() => {
+                                const existingPoItemIds = new Set(portBPL.boxes.map(b => b.po_item_id));
+                                const editItems = items.filter(i => existingPoItemIds.has(i.id) || checkedItems.has(i.id));
+                                setBplFormOpen({ portCode: port, items: editItems, existing: portBPL });
+                              }}
+                            >
+                              ✏️ Edit BPL
+                            </button>
+                          )}
+                          {/* Send: any completed BPL on an accepted OR fulfilled PO (a PO marked
+                              fulfilled before sending must still be able to send its BPL) */}
+                          {canCreateBPL && portBPL?.status === 'completed' && (
+                            <button
+                              style={sendingBPL === port ? S.bplBtnSending : S.bplBtnSend}
+                              disabled={sendingBPL === port}
+                              onClick={() => setConfirmSend(port)}
+                            >
+                              {sendingBPL === port ? (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                  <span style={{ display: 'inline-block', width: '12px', height: '12px', border: '2px solid #d1d5db', borderTopColor: '#059669', borderRadius: '50%', animation: 'poSpin 0.6s linear infinite' }} />
+                                  Sending…
+                                </span>
+                              ) : '📧 Send BPL'}
+                            </button>
+                          )}
+                          {/* Draft: show why Send is not available yet */}
+                          {canCreateBPL && portBPL?.status === 'draft' && !poFulfilled && (
+                            <button style={S.bplBtnDisabled} disabled
+                              title="This BPL is a draft. Open Edit BPL and click Save & Complete, then you can send it.">
+                              📧 Send BPL
+                            </button>
+                          )}
+                          {/* Create: no BPL yet */}
+                          {!portBPL && !poFulfilled && (
                             <button
                               style={canCreateBPL && hasCheckedItems ? S.bplBtnActive : S.bplBtnDisabled}
                               disabled={!canCreateBPL || !hasCheckedItems}
@@ -935,9 +963,15 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
                             >
                               📦 Create BPL
                             </button>
-                          ))}
+                          )}
                         </div>
                       </div>
+
+                      {canCreateBPL && portBPL?.status === 'draft' && !poFulfilled && (
+                        <div style={{ padding: '6px 14px', fontSize: '12px', color: '#92400e', backgroundColor: '#fffbeb', borderBottom: '1px solid #fde68a' }}>
+                          BPL saved as draft. Click <strong>Edit BPL</strong> and then <strong>Save &amp; Complete</strong> to enable <strong>Send BPL</strong>.
+                        </div>
+                      )}
 
                       {/* Items table */}
                       <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
@@ -990,7 +1024,7 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
                                     <td style={{ ...S.td('right'), padding: '4px 6px' }}>
                                       {bplSent || selectedPO.fulfilled_weight_kg != null ? (
                                         <span style={{ color: parsedKg > 0 ? '#059669' : '#9ca3af', fontWeight: parsedKg > 0 ? 600 : 400 }}>
-                                          {parsedKg > 0 ? parsedKg.toFixed(2) : '—'}
+                                          {parsedKg > 0 ? parsedKg.toFixed(2) : '-'}
                                         </span>
                                       ) : (
                                         <input
@@ -1046,7 +1080,7 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
                     <div style={{ marginTop: '12px', display: 'flex', justifyContent: 'flex-end', gap: '24px', fontSize: '13px', fontWeight: 700 }}>
                       <span style={{ color: '#6b7280' }}>Fulfilled Total:</span>
                       <span style={{ color: totalFulfilledKg > 0 ? '#059669' : '#9ca3af' }}>
-                        {totalFulfilledKg > 0 ? totalFulfilledKg.toFixed(2) : '—'} kg
+                        {totalFulfilledKg > 0 ? totalFulfilledKg.toFixed(2) : '-'} kg
                       </span>
                     </div>
                   );
@@ -1067,7 +1101,7 @@ const VendorPOTab: React.FC<VendorPOTabProps> = ({ vendorId, vendorName, vendorC
                           </div>
                           <div style={{ flex: 1, color: '#1f2937' }}>
                             <span style={{ fontWeight: 600 }}>{entry.actor_name || entry.actor_code}</span>
-                            {' — '}
+                            {' - '}
                             <span style={{ color: '#6b7280' }}>
                               {entry.from_status ? `${statusLabel(entry.from_status)} → ` : ''}{statusLabel(entry.to_status)}
                             </span>

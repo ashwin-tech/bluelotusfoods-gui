@@ -42,6 +42,14 @@ export default function VendorQuoteForm({ initialVendorName = '', initialCountry
   // Add loading and error states
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitNotice, setSubmitNotice] = useState<string | null>(null);
+
+  // Success notice clears itself after a few seconds
+  useEffect(() => {
+    if (!submitNotice) return;
+    const t = setTimeout(() => setSubmitNotice(null), 6000);
+    return () => clearTimeout(t);
+  }, [submitNotice]);
 
   useEffect(() => {
     const baseUrl = import.meta.env.VITE_API_BASE_URL;
@@ -235,7 +243,8 @@ export default function VendorQuoteForm({ initialVendorName = '', initialCountry
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setSubmitError(null);
-    
+    setSubmitNotice(null);
+
     // Validate form
     const validationErrors = validateForm();
     if (validationErrors.length > 0) {
@@ -277,6 +286,7 @@ export default function VendorQuoteForm({ initialVendorName = '', initialCountry
       
       // Email notifications are sent automatically by the backend
       // Check the email_status in the result
+      let notice = 'Quote submitted.';
       if (result && result.id) {
         console.log("📝 Form submission result:", result);
         console.log("📧 Email status from backend:", result.email_status);
@@ -286,29 +296,25 @@ export default function VendorQuoteForm({ initialVendorName = '', initialCountry
         const ownerEmailSent = result.email_status?.owner_email === 200;
         
         if (vendorEmailSent && ownerEmailSent) {
-          alert("Quote submitted successfully! Email notifications sent to vendor and sales team.");
+          notice = `Quote #${result.id} submitted. Confirmation emailed to you and the Blue Lotus sales team.`;
         } else if (vendorEmailSent) {
-          alert("Quote submitted successfully! Vendor email sent, but sales notification may have failed.");
+          notice = `Quote #${result.id} submitted. Your confirmation email was sent; the sales team notification may have failed.`;
         } else if (ownerEmailSent) {
-          alert("Quote submitted successfully! Sales notification sent, but vendor email may have failed.");
+          notice = `Quote #${result.id} submitted. The sales team was notified; your confirmation email may have failed.`;
         } else {
-          alert("Quote submitted successfully! However, email notifications may have failed.");
+          notice = `Quote #${result.id} submitted, but the email notifications may have failed.`;
         }
-      } else {
-        alert("Quote submitted successfully!");
       }
-      
-      // Call the onSuccess callback to reload the entire form
-      if (onSuccess) {
-        onSuccess();
-      } else {
-        // Force a page reload if no callback is provided to ensure fresh quote ID
-        window.location.reload();
-      }
+
+      // Show the result in the page (clears itself) and start a fresh quote - no reload
+      resetForm();
+      setSubmitNotice(notice);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      onSuccess?.();
     } catch (error: any) {
       console.error("Error submitting form:", error.message);
       setSubmitError(error.message || 'Failed to submit quote');
-      alert(`Error: ${error.message}`);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setIsSubmitting(false);
     }
@@ -324,6 +330,8 @@ export default function VendorQuoteForm({ initialVendorName = '', initialCountry
       nextQuoteId={nextQuoteId ?? null}
       isSubmitting={isSubmitting}
       submitError={submitError}
+      submitNotice={submitNotice}
+      onDismissNotice={() => setSubmitNotice(null)}
       hasMultipleDestinations={formData.destinations.length > 1}
       hasMultipleSizes={formData.sizes.length > 1}
       handleChange={handleChange}
