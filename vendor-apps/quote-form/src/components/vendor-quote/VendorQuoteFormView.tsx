@@ -23,6 +23,8 @@ interface Props {
   nextQuoteId: number | null; // Add nextQuoteId as a prop
   isSubmitting: boolean; // Add loading state
   submitError: string | null; // Add error state
+  submitNotice: string | null; // success message after submitting
+  onDismissNotice: () => void;
   hasMultipleDestinations: boolean;
   hasMultipleSizes: boolean;
   handleChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
@@ -50,6 +52,8 @@ const VendorQuoteFormView: React.FC<Props> = (props) => {
     nextQuoteId, // Destructure nextQuoteId
     isSubmitting,
     submitError,
+    submitNotice,
+    onDismissNotice,
     hasMultipleDestinations,
     hasMultipleSizes,
     handleChange,
@@ -77,6 +81,15 @@ const VendorQuoteFormView: React.FC<Props> = (props) => {
 
   return (
     <div className="max-w-7xl mx-auto p-6 bg-white rounded-2xl space-y-6">
+      {/* Success notice (clears itself) */}
+      {submitNotice && (
+        <div role="status" className="flex items-start gap-3 bg-green-50 border border-green-300 text-green-800 px-4 py-3 rounded mb-4">
+          <span className="font-semibold">✓</span>
+          <span className="flex-1">{submitNotice}</span>
+          <button type="button" onClick={onDismissNotice} aria-label="Dismiss" className="opacity-60 hover:opacity-100 text-lg leading-none">×</button>
+        </div>
+      )}
+
       {/* Error Display */}
       {submitError && (
         <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">
@@ -87,7 +100,7 @@ const VendorQuoteFormView: React.FC<Props> = (props) => {
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Vendor Info */}
         <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-          {/* Row 1 left — Vendor Name */}
+          {/* Row 1 left - Vendor Name */}
           <div className="flex flex-col gap-1">
             <label htmlFor="vendorName">Vendor Name</label>
             <input
@@ -105,7 +118,7 @@ const VendorQuoteFormView: React.FC<Props> = (props) => {
             />
           </div>
 
-          {/* Row 1 right — Quote Valid Till */}
+          {/* Row 1 right - Quote Valid Till */}
           <div className="flex flex-col gap-1 min-w-0">
             <label htmlFor="quoteValidTill">Quote Valid Till</label>
             <input
@@ -120,7 +133,7 @@ const VendorQuoteFormView: React.FC<Props> = (props) => {
             />
           </div>
 
-          {/* Row 2 left — Country Of Origin */}
+          {/* Row 2 left - Country Of Origin */}
           <div className="flex flex-col gap-1">
             <label htmlFor="countryOfOrigin">Country Of Origin</label>
             <input
@@ -138,7 +151,7 @@ const VendorQuoteFormView: React.FC<Props> = (props) => {
             />
           </div>
 
-          {/* Row 2 right — Quote ID */}
+          {/* Row 2 right - Quote ID */}
           <div className="flex flex-col gap-1">
             <label htmlFor="quoteId">Quote ID</label>
             <input
@@ -355,7 +368,7 @@ const VendorQuoteFormView: React.FC<Props> = (props) => {
                       {sizesForSpecies.map(fs => (
                         <option key={fs.id} value={fs.id}>
                           {fs.kg_max
-                              ? `${parseFloat(String(fs.kg_label))}–${parseFloat(String(fs.kg_max))} kg`
+                              ? `${parseFloat(String(fs.kg_label))}-${parseFloat(String(fs.kg_max))} kg`
                               : `${parseFloat(String(fs.kg_label))} kg`}
                         </option>
                       ))}
@@ -534,7 +547,7 @@ const VendorQuoteFormView: React.FC<Props> = (props) => {
                     {dests.some(d => d.minWeight || d.maxWeight) && (
                       <p className="text-sm text-gray-600 mt-2">
                         {dests.filter(d => d.minWeight || d.maxWeight).map(d =>
-                          `${d.destination}: ${d.minWeight || '–'} – ${d.maxWeight || '–'} kg`
+                          `${d.destination}: ${d.minWeight || '-'} - ${d.maxWeight || '-'} kg`
                         ).join(' | ')}
                       </p>
                     )}

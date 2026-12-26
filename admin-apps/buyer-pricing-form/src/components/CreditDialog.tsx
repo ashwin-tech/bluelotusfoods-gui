@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import type { ToastMessage } from './Toast';
 import { kgToLbs, pricePerLbToPerKg } from '../utils/units';
 
 // ─── API types (GET/PUT /buyer-pricing/credits/po/{po_id}) ───────────────────
@@ -109,7 +110,7 @@ const boxKey = (id: number) => `b:${id}`;
 const itemKey = (id: number) => `i:${id}`;
 
 const money = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const kg = (v: number | null | undefined) => v == null ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const kg = (v: number | null | undefined) => v == null ? '-' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const lbs = (vKg: number) => kgToLbs(vKg).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Same rounding as the server: credit_per_lb × weight in lbs, half-up to the cent.
@@ -144,7 +145,7 @@ function editsFrom(data: CreditResponse): Record<string, Edit> {
   return out;
 }
 
-/** Vendor price after commission — what the credit note shows as the vendor's price. */
+/** Vendor price after commission - what the credit note shows as the vendor's price. */
 const netPricePerKg = (item: Item) => Number(item.vendor_price_per_kg) - Number(item.commission_per_kg || 0);
 
 /** Validation message for a rate on an item, or null if fine. */
@@ -163,8 +164,9 @@ function rateError(rate: number, item: Item): string | null {
 interface CreditDialogProps {
   poId: number;
   apiBaseUrl: string;
-  /** changed = credits were saved/submitted/deleted, so the report should reload */
-  onClose: (changed: boolean) => void;
+  /** changed = credits were saved/submitted/deleted, so the report should reload.
+   *  result = outcome of the action that closed the dialog, shown as a toast by the parent. */
+  onClose: (changed: boolean, result?: ToastMessage) => void;
 }
 
 const ACTOR = 'Admin';
@@ -281,27 +283,28 @@ const CreditDialog: React.FC<CreditDialogProps> = ({ poId, apiBaseUrl, onClose }
     finally { setBusy(false); }
   };
 
+  const po = data?.po.po_number ?? `PO #${poId}`;
+
+  // Successful actions close the dialog; the parent shows the result as a toast.
+  // Failures keep it open with the error in the footer.
   const handleSave = () => run(async () => {
     await save();
-    setMessage({ type: 'ok', text: 'Draft saved' });
+    onClose(true, { type: 'success', text: `${po}: credit draft saved` });
   });
 
-  const emailMessage = (d: CreditResponse, prefix: string) => setMessage(
-    d.email?.sent
-      ? { type: 'ok', text: `${prefix} · ${d.email.message}` }
-      : { type: 'error', text: `${prefix}, but ${d.email?.message ?? 'the owner email was not sent'} — use "Email owner" to retry` });
+  const emailResult = (d: CreditResponse, prefix: string): ToastMessage => d.email?.sent
+    ? { type: 'success', text: `${prefix}. ${d.email.message}` }
+    : { type: 'error', text: `${prefix}, but ${d.email?.message ?? 'the owner email was not sent'}. Open Credits and click "Email owner" to retry.` };
 
   const handleSubmit = () => run(async () => {
     if (dirty) await save();
     const d: CreditResponse = await call('POST', '/submit', { actor_name: ACTOR });
-    applyResponse(d);
-    setChanged(true);
-    emailMessage(d, 'Credit submitted');
+    onClose(true, emailResult(d, `${po}: credit of $${money(totalCredit)} submitted`));
   });
 
   const handleEmail = () => run(async () => {
     const d: CreditResponse = await call('POST', '/email');
-    emailMessage(d, 'Resent');
+    onClose(changed, emailResult(d, `${po}: credit note resent`));
   });
 
   const handleReopen = () => run(async () => {
@@ -313,15 +316,28 @@ const CreditDialog: React.FC<CreditDialogProps> = ({ poId, apiBaseUrl, onClose }
   const handleDiscard = () => run(async () => {
     setConfirmDiscard(false);
     await call('DELETE');
-    applyResponse(await call('GET'));
-    setChanged(true);
-    setMessage({ type: 'ok', text: 'Draft discarded' });
+    onClose(true, { type: 'success', text: `${po}: credit draft discarded` });
   });
 
   const requestClose = () => {
+    if (busy) return;
     if (dirty && editable && !confirmClose) { setConfirmClose(true); return; }
     onClose(changed);
   };
+
+  // In-dialog success notes (e.g. after Reopen) fade on their own; errors stay until the next action
+  useEffect(() => {
+    if (message?.type !== 'ok') return;
+    const t = setTimeout(() => setMessage(null), 4000);
+    return () => clearTimeout(t);
+  }, [message]);
+
+  // Esc closes (with the same unsaved-changes guard as the × button)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') requestClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   // ─── Render helpers ────────────────────────────────────────────────────────
 
@@ -348,7 +364,7 @@ const CreditDialog: React.FC<CreditDialogProps> = ({ poId, apiBaseUrl, onClose }
         </td>
         <td className="px-3 py-1.5 text-right tabular-nums">
           {has ? (
-            <span title={`Vendor $${money(netPerKg)}/kg (after commission) − credit $${money(creditPerKg)}/kg`}>
+            <span title={`Vendor $${money(netPerKg)}/kg (after commission) - credit $${money(creditPerKg)}/kg`}>
               <span className="text-gray-400 line-through mr-1.5">${money(netPerKg)}</span>
               <span className="font-semibold text-gray-800">${money(finalPerKg)}</span>
             </span>
@@ -362,7 +378,7 @@ const CreditDialog: React.FC<CreditDialogProps> = ({ poId, apiBaseUrl, onClose }
         </td>
         <td className={`px-3 py-1.5 text-right tabular-nums font-semibold ${err ? 'text-red-600' : 'text-rose-700'}`}>
           {err ? <span className="text-[11px] font-medium">{err}</span>
-            : has ? `−$${money(creditAmount(rate, t.weight_kg))}` : ''}
+            : has ? `-$${money(creditAmount(rate, t.weight_kg))}` : ''}
         </td>
       </>
     );
@@ -392,11 +408,11 @@ const CreditDialog: React.FC<CreditDialogProps> = ({ poId, apiBaseUrl, onClose }
 
     return (
       <div key={item.po_item_id} className="border border-gray-200 rounded-lg overflow-hidden">
-        {/* Product header — mirrors the estimate PDF banner */}
+        {/* Product header - mirrors the estimate PDF banner */}
         <div className="bg-[#0A3D5C] text-white px-4 py-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
           <span className="font-semibold">{item.fish_name}</span>
           <span className="text-blue-100">{item.grade_name} / {item.cut_name}{item.fish_size ? ` · ${item.fish_size}` : ''}</span>
-          <span className="text-blue-100">Sold <b className="text-white">{item.buyer_price_per_lb != null ? `$${money(Number(item.buyer_price_per_lb))}/lb` : '—'}</b></span>
+          <span className="text-blue-100">Sold <b className="text-white">{item.buyer_price_per_lb != null ? `$${money(Number(item.buyer_price_per_lb))}/lb` : '-'}</b></span>
           <span className="text-blue-100">Vendor <b className="text-white">${money(Number(item.vendor_price_per_kg))}/kg</b></span>
           {Number(item.commission_per_kg) > 0 && (
             <span className="text-blue-100" title="Credit note shows the vendor price after commission, without naming it">
@@ -404,7 +420,7 @@ const CreditDialog: React.FC<CreditDialogProps> = ({ poId, apiBaseUrl, onClose }
             </span>
           )}
           <span className="text-blue-100">BPL <b className="text-white">{kg(item.bpl_weight_kg)} kg</b></span>
-          {itemCredit > 0 && <span className="ml-auto font-semibold text-rose-200">Credit −${money(itemCredit)}</span>}
+          {itemCredit > 0 && <span className="ml-auto font-semibold text-rose-200">Credit -${money(itemCredit)}</span>}
         </div>
 
         {mismatch && (
@@ -416,7 +432,7 @@ const CreditDialog: React.FC<CreditDialogProps> = ({ poId, apiBaseUrl, onClose }
 
         {!item.credit_eligible ? (
           <div className="px-4 py-3 text-xs text-gray-500 bg-gray-50">
-            {item.fish_name} is not eligible for credits — enable it in Admin → Products → Fish Species.
+            {item.fish_name} is not eligible for credits - enable it in Admin → Products → Fish Species.
           </div>
         ) : (
           <>
@@ -448,7 +464,7 @@ const CreditDialog: React.FC<CreditDialogProps> = ({ poId, apiBaseUrl, onClose }
                     return (
                       <tr className="border-t border-gray-100">
                         <td className="px-3 py-1.5 text-gray-700">
-                          Whole product <span className="text-xs text-gray-400">(uploaded BPL — no per-fish weights)</span>
+                          Whole product <span className="text-xs text-gray-400">(uploaded BPL - no per-fish weights)</span>
                         </td>
                         <td className="px-3 py-1.5 text-right tabular-nums">{kg(t.weight_kg)}</td>
                         <td className="px-3 py-1.5 text-right tabular-nums text-gray-500">{lbs(t.weight_kg)}</td>
@@ -467,7 +483,7 @@ const CreditDialog: React.FC<CreditDialogProps> = ({ poId, apiBaseUrl, onClose }
                               <span className="font-semibold text-gray-700">Box {box.box_number}</span>
                               <span className="text-gray-500">
                                 {box.pieces.length > 0 ? `${box.pieces.length} fish` : 'range box'} · {kg(box.net_weight_kg)} kg
-                                {box.weight_range_from_kg != null && ` · ${kg(box.weight_range_from_kg)}–${kg(box.weight_range_to_kg)} kg/fish`}
+                                {box.weight_range_from_kg != null && ` · ${kg(box.weight_range_from_kg)}-${kg(box.weight_range_to_kg)} kg/fish`}
                               </span>
                               {editable && (
                                 <button className="ml-auto px-2 py-0.5 rounded border border-blue-200 text-blue-700 bg-white hover:bg-blue-50 disabled:opacity-40"
@@ -527,7 +543,7 @@ const CreditDialog: React.FC<CreditDialogProps> = ({ poId, apiBaseUrl, onClose }
         <div className="flex items-start justify-between px-6 py-4 border-b border-gray-200">
           <div>
             <h2 className="text-lg font-bold text-gray-800 flex items-center gap-3">
-              Credits — {data?.po.po_number ?? `PO #${poId}`} {statusChip}
+              Credits - {data?.po.po_number ?? `PO #${poId}`} {statusChip}
             </h2>
             {data && (
               <p className="text-sm text-gray-500 mt-0.5">
@@ -574,7 +590,7 @@ const CreditDialog: React.FC<CreditDialogProps> = ({ poId, apiBaseUrl, onClose }
                   <label className="block text-xs font-medium text-gray-600 mb-1">Notes for the vendor</label>
                   <textarea rows={2} disabled={!editable} value={notes}
                     onChange={e => { setNotes(e.target.value); setDirty(true); }}
-                    placeholder="e.g. Graded at receiving on Dec 22 — soft flesh on 3 fish"
+                    placeholder="e.g. Graded at receiving on Dec 22 - soft flesh on 3 fish"
                     className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-400 disabled:bg-gray-50" />
                 </div>
               )}
@@ -587,11 +603,11 @@ const CreditDialog: React.FC<CreditDialogProps> = ({ poId, apiBaseUrl, onClose }
           <div className="border-t border-gray-200 px-6 py-3 flex flex-wrap items-center gap-x-6 gap-y-2">
             <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
               <span className="text-gray-500">Credited <b className="text-gray-800 tabular-nums">{lines.length}</b> · <b className="text-gray-800 tabular-nums">{lbs(creditedKg)}</b> lbs</span>
-              <span className="text-gray-500">Total credit <b className="text-rose-700 tabular-nums">−${money(totalCredit)}</b></span>
-              <span className="text-gray-500" title="Vendor invoice − commission − credit">
+              <span className="text-gray-500">Total credit <b className="text-rose-700 tabular-nums">-${money(totalCredit)}</b></span>
+              <span className="text-gray-500" title="Vendor invoice - commission - credit">
                 Invoice <b className="text-gray-800 tabular-nums">${money(vendorInvoice)}</b>
-                {totalCommission > 0 && <> − comm. <b className="text-violet-700 tabular-nums">${money(totalCommission)}</b></>}
-                {' '}− credit <b className="text-rose-700 tabular-nums">${money(totalCredit)}</b>
+                {totalCommission > 0 && <> - comm. <b className="text-violet-700 tabular-nums">${money(totalCommission)}</b></>}
+                {' '}- credit <b className="text-rose-700 tabular-nums">${money(totalCredit)}</b>
                 {' = '}Pay vendor <b className="text-gray-900 tabular-nums">${money(payVendor)}</b></span>
               <span className="text-xs text-gray-400 self-center">Same $ is credited to the buyer and charged back to the vendor.</span>
             </div>

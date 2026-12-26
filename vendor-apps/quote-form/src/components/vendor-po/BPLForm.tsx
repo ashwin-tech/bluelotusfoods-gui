@@ -527,12 +527,13 @@ const BPLForm: React.FC<BPLFormProps> = ({ poId, portCode, selectedItems, existi
   }
 
   return (
-    <div style={S.overlay} onClick={onClose}>
+    // Clicking outside does not close: it would discard the boxes and weights entered so far
+    <div style={S.overlay}>
       <div style={S.modal} onClick={e => e.stopPropagation()}>
         {/* Header */}
         <div style={S.header}>
           <div>
-            <div style={S.headerTitle}>Box Packaging List — Port {portCode}</div>
+            <div style={S.headerTitle}>Box Packaging List - Port {portCode}</div>
             <div style={S.headerSub}>
               {selectedItems.length} item{selectedItems.length !== 1 ? 's' : ''} selected
               {existingBPL && (
@@ -752,7 +753,7 @@ const BPLForm: React.FC<BPLFormProps> = ({ poId, portCode, selectedItems, existi
                     {item.fish_size && <span style={{ color: '#6b7280' }}> · {item.fish_size}</span>}
                   </span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    {/* Weight mode toggle — applies to all boxes for this item */}
+                    {/* Weight mode toggle - applies to all boxes for this item */}
                     <div style={{ display: 'flex', gap: '3px' }}>
                       {(['individual', 'range'] as const).map(m => {
                         const active = (boxes[0]?.weightMode ?? 'individual') === m;
