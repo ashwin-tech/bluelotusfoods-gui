@@ -527,7 +527,12 @@ const VendorQuoteFormView: React.FC<Props> = (props) => {
                                 <td className="px-4 py-2 border-t" style={{color: '#111827', width: '120px'}}>{size.cut || '-'}</td>
                                 <td className="px-4 py-2 border-t" style={{color: '#111827', width: '100px'}}>{size.grade || '-'}</td>
                                 <td className="px-4 py-2 border-t" style={{color: '#111827', width: '160px'}}>
-                                  {size.weightRange ? `${size.weightRange} kg` : '-'}
+                                  {(() => {
+                                    // A size picked from the list keeps only its lower bound in weightRange
+                                    const fs = allFishSizes.find(f => f.id === size.fishSizeId);
+                                    if (fs?.kg_max) return `${parseFloat(String(fs.kg_label))}-${parseFloat(String(fs.kg_max))} kg`;
+                                    return size.weightRange ? `${size.weightRange} kg` : '-';
+                                  })()}
                                 </td>
                                 <td className="px-2 py-2 border-t text-right" style={{color: '#111827', width: '110px'}}>${airfreightPerKg.toFixed(2)}</td>
                                 <td className="px-2 py-2 border-t text-right" style={{color: '#111827', width: '100px'}}>${pricePerKg.toFixed(2)}</td>
